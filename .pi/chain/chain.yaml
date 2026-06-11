@@ -1,0 +1,76 @@
+name: syslog-anomaly-ensemble-detector
+project: Syslog Anomaly Ensemble Detector
+
+description: >-
+  Multi-phase pipeline for parsing syslog data, generating embeddings,
+  running anomaly detectors, combining scores, and producing a final incident report.
+
+artifacts:
+  - data/processed/parsed_logs.json
+  - data/processed/embeddings.npy
+  - data/output/centroid.json
+  - data/output/knn.json
+  - data/output/anomaly.json
+  - data/output/report.md
+
+phases:
+  - name: phase-1-parse
+    mode: sequential
+    agents:
+      - name: parser-agent
+        path: .pi/agents/parser-agent.md
+        outputs:
+          - data/processed/parsed_logs.json
+
+  - name: phase-2-embed
+    mode: sequential
+    agents:
+      - name: embedding-agent
+        path: .pi/agents/embedding-agent.md
+        inputs:
+          - data/processed/parsed_logs.json
+        outputs:
+          - data/processed/embeddings.npy
+          - data/processed/embeddings_meta.json
+
+  - name: phase-3-detect
+    mode: parallel
+    parallel: true
+    description: centroid-agent and knn-agent must execute in parallel.
+    agents:
+      - name: centroid-agent
+        path: .pi/agents/centroid-agent.md
+        inputs:
+          - data/processed/embeddings.npy
+          - data/processed/embeddings_meta.json
+        outputs:
+          - data/output/centroid.json
+      - name: knn-agent
+        path: .pi/agents/knn-agent.md
+        inputs:
+          - data/processed/embeddings.npy
+          - data/processed/embeddings_meta.json
+        outputs:
+          - data/output/knn.json
+
+  - name: phase-4-ensemble
+    mode: sequential
+    agents:
+      - name: ensemble-agent
+        path: .pi/agents/ensemble-agent.md
+        inputs:
+          - data/output/centroid.json
+          - data/output/knn.json
+        outputs:
+          - data/output/anomaly.json
+
+  - name: phase-5-report
+    mode: sequential
+    agents:
+      - name: reporter-agent
+        path: .pi/agents/reporter-agent.md
+        inputs:
+          - data/output/anomaly.json
+        outputs:
+          - data/output/report.md
+          - data/output/report.json
